@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.stickers.sonido'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.stickers.sonido'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.7.0'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
