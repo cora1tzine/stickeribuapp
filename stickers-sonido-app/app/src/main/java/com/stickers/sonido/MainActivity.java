@@ -2,7 +2,9 @@ package com.stickers.sonido;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -18,6 +20,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -25,7 +29,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Abre WhatsApp Web dentro de un WebView y le inyecta el script de stickers con sonido
- * (assets/script.js). Incluye barra de progreso y pantalla de "sin conexión".
+ * (assets/script.js). Incluye barra de progreso, pantalla de "sin conexión" y un botón
+ * para cambiar entre vista móvil y vista de escritorio.
  */
 public class MainActivity extends Activity {
     private static final String HOME = "https://web.whatsapp.com/";
@@ -34,6 +39,8 @@ public class MainActivity extends Activity {
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     + "Chrome/131.0.0.0 Safari/537.36";
     private static final int REQ_FILE = 1001;
+    private static final String PREFS = "cfg";
+    private static final String PREF_MOBILE = "vista_movil";
 
     private static final String ERROR_HTML =
             "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
@@ -46,6 +53,8 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ProgressBar progress;
+    private TextView toggle;
+    private boolean mobileView = true;
     private ValueCallback<Uri[]> pendingChooser;
     private String script = "";
 
@@ -53,18 +62,36 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         script = readAsset("script.js");
+        final SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        mobileView = prefs.getBoolean(PREF_MOBILE, true); // por defecto: vista móvil
 
         FrameLayout root = new FrameLayout(this);
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        float d = getResources().getDisplayMetrics().density;
+
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setProgressTintList(ColorStateList.valueOf(0xFF00A884));
-        int barHeight = (int) (4 * getResources().getDisplayMetrics().density);
         root.addView(progress, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, barHeight, Gravity.TOP));
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) (4 * d), Gravity.TOP));
+
+        // Botón redondo para cambiar de vista (abajo a la izquierda)
+        toggle = new TextView(this);
+        toggle.setGravity(Gravity.CENTER);
+        toggle.setTextSize(22);
+        toggle.setTextColor(0xFFFFFFFF);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(0xCC00A884);
+        toggle.setBackground(bg);
+        FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(
+                (int) (48 * d), (int) (48 * d), Gravity.BOTTOM | Gravity.START);
+        tp.leftMargin = (int) (12 * d);
+        tp.bottomMargin = (int) (96 * d);
+        root.addView(toggle, tp);
         setContentView(root);
 
         WebSettings s = web.getSettings();
@@ -72,13 +99,25 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setUserAgentString(DESKTOP_UA);
-        s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(true);
         s.setSupportZoom(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
+        applyView();
+
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mobileView = !mobileView;
+                prefs.edit().putBoolean(PREF_MOBILE, mobileView).apply();
+                applyView();
+                Toast.makeText(MainActivity.this,
+                        mobileView ? "Vista m\u00F3vil" : "Vista de escritorio",
+                        Toast.LENGTH_SHORT).show();
+                web.loadUrl(HOME);
+            }
+        });
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
@@ -138,6 +177,18 @@ public class MainActivity extends Activity {
         });
 
         web.loadUrl(HOME);
+    }
+
+    /**
+     * Vista móvil: la página se maqueta al ancho real del teléfono (WhatsApp Web muestra su
+     * diseño de una sola columna). Vista de escritorio: ancho grande reducido para que quepa.
+     */
+    private void applyView() {
+        WebSettings s = web.getSettings();
+        s.setUseWideViewPort(!mobileView);
+        s.setLoadWithOverviewMode(!mobileView);
+        // El botón muestra la vista a la que se cambiaría al tocarlo.
+        toggle.setText(mobileView ? "\uD83D\uDDA5" : "\uD83D\uDCF1");
     }
 
     @Override
