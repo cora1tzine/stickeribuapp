@@ -175,7 +175,29 @@
   }
 
   // ---------------------------------------------------------------- video
-  function loadVideo(file) {
+  // --- Ajustes para móvil: el archivo se copia a memoria (el selector de Android no siempre permite
+  // leerlo varias veces) y cada <video> se libera al terminar (el celular tiene pocos decodificadores).
+  const _memBlobs = new WeakMap();
+  async function memBlob(file) {
+    if (_memBlobs.has(file)) return _memBlobs.get(file);
+    let out = file;
+    try {
+      if (file.size <= 150 * 1024 * 1024) {
+        const buf = await file.arrayBuffer();
+        out = new Blob([buf], { type: file.type || "video/mp4" });
+      }
+    } catch (e) { out = file; }
+    _memBlobs.set(file, out);
+    return out;
+  }
+  function releaseVideo(v) {
+    try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) { /* ya liberado */ }
+  }
+  async function loadVideo(file) {
+    return loadVideoRaw(await memBlob(file));
+  }
+
+  function loadVideoRaw(file) {
     return new Promise((resolve, reject) => {
       const v = document.createElement("video");
       v.muted = true;
@@ -247,7 +269,7 @@
       const offset = v._waasOffset || 0;
       return { duration: v.duration - offset, offset, width: v.videoWidth, height: v.videoHeight };
     } finally {
-      URL.revokeObjectURL(v._waasUrl);
+      URL.revokeObjectURL(v._waasUrl); releaseVideo(v);
     }
   }
 
@@ -360,7 +382,7 @@
         } catch (e) {
           if ((e && e.name === "AbortError") || i === methods.length - 1) throw e;
           log("info", "video:captura-respaldo", { fallo: metodo, motivo: String(e && e.message || e) });
-          URL.revokeObjectURL(v._waasUrl);
+          URL.revokeObjectURL(v._waasUrl); releaseVideo(v);
           v = await loadVideo(file);
         }
       }
@@ -377,7 +399,7 @@
       if (offset > 0) log("info", "video:desfase", `El video empieza en ${offset.toFixed(3)} s; se compensó`);
       return frames;
     } finally {
-      URL.revokeObjectURL(v._waasUrl);
+      URL.revokeObjectURL(v._waasUrl); releaseVideo(v);
       v.removeAttribute("src");
       v.load();
     }
