@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
                     + "Chrome/131.0.0.0 Safari/537.36";
     private static final int REQ_FILE = 1001;
     private static final String PREFS = "cfg";
-    private static final String PREF_MOBILE = "vista_movil";
+    private static final String PREF_VIEW = "vista_modo";
 
     private static final String ERROR_HTML =
             "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ProgressBar progress;
     private TextView toggle;
-    private boolean mobileView = true;
+    private int viewMode = 0; // 0 = móvil, 1 = medio, 2 = escritorio
     private ValueCallback<Uri[]> pendingChooser;
     private String script = "";
 
@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         script = readAsset("script.js");
         final SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        mobileView = prefs.getBoolean(PREF_MOBILE, true); // por defecto: vista móvil
+        viewMode = prefs.getInt(PREF_VIEW, 0); // por defecto: vista móvil
 
         FrameLayout root = new FrameLayout(this);
         web = new WebView(this);
@@ -109,12 +109,11 @@ public class MainActivity extends Activity {
         toggle.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                mobileView = !mobileView;
-                prefs.edit().putBoolean(PREF_MOBILE, mobileView).apply();
+                viewMode = (viewMode + 1) % 3;
+                prefs.edit().putInt(PREF_VIEW, viewMode).apply();
                 applyView();
-                Toast.makeText(MainActivity.this,
-                        mobileView ? "Vista m\u00F3vil" : "Vista de escritorio",
-                        Toast.LENGTH_SHORT).show();
+                String[] names = {"Vista m\u00F3vil", "Vista media", "Vista de escritorio"};
+                Toast.makeText(MainActivity.this, names[viewMode], Toast.LENGTH_SHORT).show();
                 web.loadUrl(HOME);
             }
         });
@@ -140,8 +139,9 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 // El script se protege solo contra doble ejecución (WAAS._started).
-                if (url != null && url.startsWith(HOME) && !script.isEmpty()) {
-                    view.evaluateJavascript(script, null);
+                if (url != null && url.startsWith(HOME)) {
+                    forceViewportWidth(view);
+                    if (!script.isEmpty()) view.evaluateJavascript(script, null);
                 }
             }
 
@@ -180,15 +180,33 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Vista móvil: la página se maqueta al ancho real del teléfono (WhatsApp Web muestra su
-     * diseño de una sola columna). Vista de escritorio: ancho grande reducido para que quepa.
+     * Vista móvil: la página se maqueta al ancho real del teléfono.
+     * Vista media y de escritorio: la página se maqueta a un ancho mayor (640 / 1000 px) y se
+     * reduce para que quepa en la pantalla. El botón muestra el ícono de la vista actual.
      */
     private void applyView() {
         WebSettings s = web.getSettings();
-        s.setUseWideViewPort(!mobileView);
-        s.setLoadWithOverviewMode(!mobileView);
-        // El botón muestra la vista a la que se cambiaría al tocarlo.
-        toggle.setText(mobileView ? "\uD83D\uDDA5" : "\uD83D\uDCF1");
+        boolean fit = viewMode != 0;
+        s.setUseWideViewPort(fit);
+        s.setLoadWithOverviewMode(fit);
+        String[] icons = {"\uD83D\uDCF1", "\uD83D\uDCBB", "\uD83D\uDDA5"}; // móvil, laptop, escritorio
+        toggle.setText(icons[viewMode]);
+    }
+
+    private void forceViewportWidth(final WebView view) {
+        if (viewMode == 0) return;
+        final String w = viewMode == 1 ? "640" : "1000";
+        final String js = "(function(){var m=document.querySelector('meta[name=viewport]');"
+                + "if(!m){m=document.createElement('meta');m.name='viewport';"
+                + "(document.head||document.documentElement).appendChild(m);}"
+                + "m.setAttribute('content','width=" + w + "');})();";
+        view.evaluateJavascript(js, null);
+        view.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                view.evaluateJavascript(js, null);
+            }
+        }, 1500);
     }
 
     @Override
