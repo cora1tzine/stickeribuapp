@@ -2,15 +2,22 @@ package com.stickers.sonido;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -18,7 +25,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Abre WhatsApp Web dentro de un WebView y le inyecta el script de stickers con sonido
- * (assets/script.js). Es la misma lógica de la extensión de Chrome, empaquetada como app.
+ * (assets/script.js). Incluye barra de progreso y pantalla de "sin conexión".
  */
 public class MainActivity extends Activity {
     private static final String HOME = "https://web.whatsapp.com/";
@@ -28,7 +35,17 @@ public class MainActivity extends Activity {
                     + "Chrome/131.0.0.0 Safari/537.36";
     private static final int REQ_FILE = 1001;
 
+    private static final String ERROR_HTML =
+            "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+                    + "<body style='font-family:sans-serif;text-align:center;padding:48px 24px;color:#222'>"
+                    + "<h2>Sin conexi\u00F3n</h2>"
+                    + "<p>No se pudo cargar WhatsApp Web. Revisa tu internet.</p>"
+                    + "<p><a href='" + HOME + "' style='display:inline-block;padding:14px 28px;"
+                    + "background:#00a884;color:#fff;border-radius:28px;text-decoration:none;"
+                    + "font-weight:bold'>Reintentar</a></p></body></html>";
+
     private WebView web;
+    private ProgressBar progress;
     private ValueCallback<Uri[]> pendingChooser;
     private String script = "";
 
@@ -37,8 +54,18 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         script = readAsset("script.js");
 
+        FrameLayout root = new FrameLayout(this);
         web = new WebView(this);
-        setContentView(web);
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgressTintList(ColorStateList.valueOf(0xFF00A884));
+        int barHeight = (int) (4 * getResources().getDisplayMetrics().density);
+        root.addView(progress, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, barHeight, Gravity.TOP));
+        setContentView(root);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -78,9 +105,23 @@ public class MainActivity extends Activity {
                     view.evaluateJavascript(script, null);
                 }
             }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request,
+                                        WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    view.loadDataWithBaseURL(null, ERROR_HTML, "text/html", "utf-8", null);
+                }
+            }
         });
 
         web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                progress.setProgress(newProgress);
+                progress.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {

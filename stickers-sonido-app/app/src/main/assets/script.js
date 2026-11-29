@@ -2498,23 +2498,68 @@
 })();
 
 
-// ---- Botón flotante (reemplaza el ícono de la extensión) ----
+// ---- Botones flotantes: "Sticker" (con sesión) y "Vincular con número" (pantalla de inicio) ----
 (() => {
   const WAAS = window.WAAS;
   if (!WAAS || window.__waasBtn) return;
   window.__waasBtn = true;
-  function addBtn() {
-    if (!document.body) return setTimeout(addBtn, 500);
-    const k = Math.min(3, Math.max(1, window.innerWidth / (screen.width || window.innerWidth)));
-    const z = navigator.maxTouchPoints > 0 && k > 1.3 ? k * 0.9 : 1;
+
+  const PHONE_RE = /(phone number|n[uú]mero de tel[eé]fono|numero de telefono)/i;
+  const k = Math.min(3, Math.max(1, window.innerWidth / (screen.width || window.innerWidth)));
+  const z = navigator.maxTouchPoints > 0 && k > 1.3 ? k * 0.9 : 1;
+
+  function mk(text, css, onClick) {
     const b = document.createElement("button");
-    b.textContent = "\u{1F50A} Sticker";
-    b.title = "Crear sticker con sonido";
-    b.style.cssText = "position:fixed;right:" + Math.round(12 * z) + "px;bottom:" + Math.round(96 * z) + "px;z-index:2147483000;" +
-      "padding:10px 14px;border:none;border-radius:24px;background:#00a884;color:#fff;font:600 14px system-ui,sans-serif;" +
-      "box-shadow:0 2px 10px rgba(0,0,0,.4);cursor:pointer;zoom:" + z;
-    b.addEventListener("click", () => { try { WAAS.togglePanel(); } catch (e) { WAAS.error("boton:error", e); } });
-    document.body.append(b);
+    b.textContent = text;
+    b.style.cssText = "position:fixed;z-index:2147483000;padding:12px 18px;border:none;border-radius:28px;" +
+      "background:#00a884;color:#fff;font:600 15px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.4);" +
+      "cursor:pointer;display:none;zoom:" + z + ";" + css;
+    b.addEventListener("click", onClick);
+    return b;
   }
-  addBtn();
+  function toast(msg) {
+    const t = document.createElement("div");
+    t.textContent = msg;
+    t.style.cssText = "position:fixed;left:50%;bottom:" + Math.round(150 * z) + "px;transform:translateX(-50%);" +
+      "max-width:80vw;z-index:2147483001;padding:10px 16px;border-radius:12px;background:#222;color:#fff;" +
+      "font:14px system-ui,sans-serif;zoom:" + z;
+    document.body.append(t);
+    setTimeout(() => t.remove(), 4500);
+  }
+  function findPhoneLink() {
+    const nodes = document.querySelectorAll('a, button, [role="button"], span');
+    for (const el of nodes) {
+      if (el.children.length > 2) continue;
+      const t = (el.textContent || "").trim();
+      if (t.length > 0 && t.length < 70 && PHONE_RE.test(t)) {
+        return el.closest('a, button, [role="button"]') || el;
+      }
+    }
+    return null;
+  }
+
+  function init() {
+    if (!document.body) return setTimeout(init, 500);
+    const sticker = mk("\u{1F50A} Sticker",
+      "right:" + Math.round(12 * z) + "px;bottom:" + Math.round(96 * z) + "px;",
+      () => { try { WAAS.togglePanel(); } catch (e) { WAAS.error("boton:error", e); } });
+    const phone = mk("\u{1F4F1} Vincular con n\u00FAmero",
+      "left:50%;transform:translateX(-50%);bottom:" + Math.round(40 * z) + "px;",
+      () => {
+        const link = findPhoneLink();
+        if (link) link.click();
+        else toast("No encontr\u00E9 el bot\u00F3n. Toca \u00ABIniciar sesi\u00F3n con n\u00FAmero de tel\u00E9fono\u00BB en la pantalla.");
+      });
+    document.body.append(sticker, phone);
+
+    function refresh() {
+      let onLogin = false;
+      try { onLogin = !!findPhoneLink(); } catch (e) { /* sin detección */ }
+      phone.style.display = onLogin ? "block" : "none";
+      sticker.style.display = onLogin ? "none" : "block";
+    }
+    refresh();
+    setInterval(refresh, 2500);
+  }
+  init();
 })();
